@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="X-UA-Compatible" content="IE=edge" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Verificação de Participante — Auto-fit Fonte</title>
+<style>
+  /* Reset */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  /* TELA: mantém a imagem de fundo da página para visualização */
+  body {
+    width: 100vw;
+    height: 100vh;
+    background-image: url('./img.jpeg'); /* mantém a imagem na tela */
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    font-family: Arial, Helvetica, sans-serif;
+    color: white;
+    text-align: center;
+    padding-top: 30px;
+  }
+
+  h1 { margin-bottom: 12px; text-shadow: 2px 2px 5px rgba(0,0,0,0.5); font-size: 24px; }
+
+  input[type="text"], input[type="password"] {
+    padding: 10px;
+    font-size: 18px;
+    border-radius: 8px;
+    border: none;
+    margin-bottom: 10px;
+    text-align: center;
+  }
+
+  button {
+    padding: 10px 20px;
+    font-size: 16px;
+    font-weight: bold;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    background-color: white;
+    color: black;
+    transition: all 0.15s;
+  }
+  button:hover { transform: scale(1.03); }
+
+  #mensagem { margin-top: 12px; font-size: 16px; font-weight: bold; min-height: 22px; }
+
+  .options {
+    margin-bottom: 8px;
+    color: white;
+    font-size: 14px;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: center;
+  }
+  .options label { display: flex; gap: 6px; align-items: center; color: white; }
+
+  .admin-note { margin-top:8px; font-size:12px; color: #fff; opacity:0.9; }
+
+  /* O elemento cracha fica oculto na tela (usado apenas para impressão),
+     mas precisamos das mesmas dimensões em tela para medir o texto corretamente. */
+  #cracha { display: none; }
+
+  /* -- Dimensões e estilos da etiqueta também fora do @media print --
+     Isso permite medir o texto na tela (com as mesmas dimensões que terá na
+     impressão) e ajustar a fonte antes de chamar window.print().
+  */
+  .etiqueta {
+    width: 9cm;
+    height: 5cm;
+    /* sem borda visível na tela */
+    border: 0.5pt solid transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    page-break-inside: avoid;
+    position: relative;
+    background: transparent;
+  }
+
+  .etiqueta .nome {
+    display: inline-block;
+    transform: none; /* texto em pé, sem rotação */
+    transform-origin: center center;
+    font-weight: bold;
+    color: black;
+    white-space: nowrap;
+    text-transform: uppercase;
+    line-height: 1;
+    text-align: center;
+    /* font-size será definido dinamicamente pelo JS */
+  }
+
+  /* ===== REGRAS DE IMPRESSÃO =====
+     Ajustado para pedir explicitamente página do tamanho da etiqueta (9cm x 5cm)
+     e evitar criação de páginas extras em impressoras/preview que adicionam margens.
+     Também removemos a imagem de fundo no print.
+  */
+  @media print {
+    /* request the label page size */
+    @page { size: 9cm 5cm; margin: 0; }
+
+    /* Force html/body to the exact physical dimensions and remove scroll/overflow */
+    html, body {
+      width: 9cm;
+      height: 5cm;
+      margin: 0;
+      padding: 0;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+      overflow: hidden !important;
+      background: white !important;
+      background-image: none !important; /* remove background image when printing */
+      background-size: auto !important;
+      background-repeat: no-repeat !important;
+      background-position: initial !important;
+      color: black !important;
+    }
+
+    /* Hide the UI so only the label content is printed */
+    #verificacao, h1, #mensagem, .options { display: none !important; }
+
+    /* #cracha will occupy the full page (9x5) — no extra pages or offsets */
+    #cracha {
+      display: flex !important;
+      width: 9cm;
+      height: 5cm;
+      margin: 0;
+      padding: 0;
+      overflow: hidden !important;
+      page-break-before: avoid;
+      page-break-after: avoid;
+      page-break-inside: avoid;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+      position: relative;
+      left: 0;
+      top: 0;
+      background: white !important;
+      background-image: none !important;
+    }
+
+    /* etiqueta fills the whole page and is centered */
+    .etiqueta {
+      width: 100%;
+      height: 100%;
+      border: 0.5pt solid transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden !important;
+      page-break-inside: avoid;
+      page-break-before: avoid;
+      page-break-after: avoid;
+      margin: 0;
+      padding: 0;
+      position: relative;
+      background: transparent;
+    }
+
+    .etiqueta .nome {
+      font-weight: bold;
+      color: black;
+      white-space: nowrap;
+      text-transform: uppercase;
+      line-height: 1;
+      text-align: center;
+      margin: 0;
+      padding: 0;
+    }
+
+    /* Try to disable header/footer from browser (not guaranteed on all drivers) */
+    @top-left { content: none; }
+    @top-right { content: none; }
+    @bottom-left { content: none; }
+    @bottom-right { content: none; }
+  }
+
+  /* --- Modal styles for admin password --- */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.45);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 10000;
+  }
+  .modal {
+    background: #fff;
+    color: #000;
+    padding: 18px;
+    border-radius: 8px;
+    min-width: 320px;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.35);
+  }
+  .modal h2 { font-size: 16px; margin-bottom: 8px; }
+  .modal .row { margin-top: 6px; display:flex; gap:8px; align-items:center; }
+  .modal .actions { margin-top: 12px; display:flex; gap:8px; justify-content:flex-end; }
+  .modal-show { display: flex; }
+  .error { color: #c00; font-size: 13px; margin-top:6px; }
+</style>
+</head>
+<body>
+  <div id="verificacao">
+    <h1>Verifique sua participação</h1>
+
+    <div class="options">
+      <label><input type="checkbox" id="consent" /> Autorizo uso da imagem do participante (obrigatório)</label>
+      <label title="Indica que a empresa segue a LGPD"><input type="checkbox" id="lgpd" checked disabled /> Empresa segue LGPD</label>
+    </div>
+
+    <input type="text" id="nome" placeholder="Digite seu nome" autofocus />
+    <br />
+    <button onclick="verificar()">Verificar</button>
+    <div id="mensagem" role="status" aria-live="polite"></div>
+    <div class="admin-note">Se o nome não for encontrado, será solicitada senha de admin para liberar impressão.</div>
+  </div>
+
+  <!-- Elemento que receberá a etiqueta (uma por impressão) -->
+  <div id="cracha" aria-hidden="true"></div>
+
+  <!-- Modal de admin (substitui prompt) -->
+  <div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal" role="document" aria-labelledby="modalTitle">
+      <h2 id="modalTitle">Senha de admin requerida</h2>
+      <div>Nome não encontrado. Digite a senha de admin para liberar a impressão:</div>
+      <div class="row">
+        <input id="adminPass" type="password" placeholder="Senha de admin" aria-label="Senha de admin">
+      </div>
+      <div id="modalError" class="error" aria-live="polite"></div>
+      <div class="actions">
+        <button id="modalCancel" type="button">Cancelar</button>
+        <button id="modalOk" type="button">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const ADMIN_PASSWORD ='270794';
+  const aprovados = [
+    "Adriana Correa",
+    "Adriana da silva",
+    "Adriana Esquarcio",
+    "Adriana Rabelo",
+    "Adriano Cosmo",
+    "Alana Cerqueira",
+    "Alana Katrine",
+    "Alef Pereira",
+    "Alefe Mora",
+    "Alersson Pessoa",
+    "Alex Frota",
+    "Alexandre Linhares",
+    "Aline Fernandes",
+    "Aline Figueiredo",
+    "Aline Lima",
+    "aline Mara",
+    "Amanda Carvalho",
+    "Amanda Moura",
+    "Amanda Oliveira",
+    "Amanda Teles",
+    "Amanda Torres",
+    "Ana Beatriz",
+    "Ana Cristina",
+    "Anderson dos Santos",
+    "Anderson Pantaleão",
+    "Anderson Silva",
+    "Andielis Marquez",
+    "Andre Candido",
+    "Andre Felipe",
+    "Andre Manoel",
+    "Andréa Renata",
+    "Andreia Maria",
+    "Andreia Timoteo",
+    "Andreza Cristina",
+    "Angelica Maria",
+    "Anna Terra",
+    "Antonio Andrade",
+    "Antonio Mateus",
+    "Any Nunes",
+    "Arthur Jacques",
+    "Arthur MOreira",
+    "Augusto Galvão",
+    "Beatriz Barros",
+    "Beatriz Nogueira",
+    "Beatriz Nubia",
+    "BHRENDA GAGNO",
+    "BIANCA APARECIDA",
+    "BIANCA APARECIDA",
+    "BIANCA TEIXEIRA",
+    "BRENDA MARIA",
+    "BRIAN MARCIEL",
+    "BRUNA FORTUNATO",
+    "BRUNA GABRIELI",
+    "BRUNA LARA",
+    "BRUNELLA LIBERATO",
+    "BRUNNO ASSIS",
+    "BRUNO QUADROS",
+    "BRUNO ROBSON",
+    "BRUNO ROCHA",
+    "BRUNO SANTOS",
+    "CAIO ARAGÃO",
+    "CAIO MOURA",
+    "CAIO RAMON",
+    "CAMILA ANDRADE",
+    "CAMILA FERNANDA",
+    "CAMILA SANTIGO",
+    "CAMILA SILVA",
+    "CARLOS DANIEL",
+    "CARLOS FONSECA",
+    "CARLOS VINICIUS",
+    "CAROLINA HELFSTEIN",
+    "CAROLINE RANGEL",
+    "CASSIO ALENCAR",
+    "CÁTIA MATTOS",
+    "CHRISTIAN OLIVEIRA",
+    "CHRISTIANNE ARAÚJO",
+    "CLARICE CHRISCHON",
+    "CRISTIANE BRITO",
+    "CRISTIANE FRANÇA",
+    "DANIEL ABOES",
+    "DANIEL CASTRO",
+    "DANIEL DA GAMA",
+    "DANIEL GOMES",
+    "DANIEL MARQUES",
+    "DANIEL PEREIRA",
+    "DANIEL RODRIGUES",
+    "DANIELI LINHARES",
+    "DANIELLE INDRID",
+    "DANILO RODRIGUES",
+    "DEBORA CARLA",
+    "DEBORA FARIA",
+    "DEBORA PINHO",
+    "DEIVSON GONCALVES",
+    "DOMINGOS SAVIO",
+    "EDIKENIA DA ROCHA",
+    "EDILSON ALBUQUERQUE",
+    "EDSON SANTOS",
+    "EDUARDO FELIPE",
+    "EDUARDO HENRIQUE",
+    "EDUARDO MANDAI",
+    "EDUARDO MARTINS",
+    "EDUARDO MONTEIRO",
+    "ELLEN SILVA",
+    "ELTON DRAGO",
+    "ERICA FRANCISCO",
+    "ERIKA MACEDO",
+    "ESTACIO FRANCO",
+    "ESTEFANY BOEIRA",
+    "ESTHER DA SILVA",
+    "FABIANE FUKUMITSU",
+    "FABIO ANDRE",
+    "FABIO DE LIMA",
+    "FELIPE ANDRADE",
+    "FELIPE QUADRI",
+    "FELIPE RISTOW",
+    "FELIPE TELES",
+    "FERNANDA CAMPOS",
+    "FERNANDA KARLA",
+    "FERNANDA RODRIGUES",
+    "FERNANDO RODRIGUES",
+    "FELIPE FRANCO",
+    "FELIPE GOMES",
+    "FLAVIA CRISTHINE",
+    "FLAVIO MANCHALOWSKY",
+    "FLAVIO MIRANDA",
+    "FRANCINE VIEIRA",
+    "FRANCISCO ALEXANDRE",
+    "FRANCISCO DE ASSIS",
+    "FRANCISCO DE ASSIS VALE",
+    "GABRIEL BAIAO",
+    "GABRIEL BORGES",
+    "GABRIEL COSTA",
+    "GABRIEL COUTINHO",
+    "GABRIEL MAIA",
+    "GABRIEL MEDEIROS",
+    "GABRIEL OLIVEIRA",
+    "GABRIEL PACHECO",
+    "GABRIELA MARTINS",
+    "GABRIELL PEDROSA",
+    "GERMANNO SANGUINETTI",
+    "GIDEONI MOSSINI",
+    "GIORGI SCHNEIDERS",
+    "GIOVANA CRUANES",
+    "GIOVANA TRINDADE",
+    "GISELE RAMOS",
+    "GLAYDSON FERREIRA",
+    "GLORIA",
+    "GRAZIELY SILVA",
+    "GUILHERME BRESSAN",
+    "GUILHERME DE PAULO",
+    "GUILHERME LIMA",
+    "GUILHERME LOPES",
+    "GUILHERME LUIZ",
+    "GUILHERME MARCHEZAN",
+    "GUILHERME VINICIO",
+    "GUILHERME ZACCARO",
+    "GUSTAVO SOUZA",
+    "HAMILTON FERNANDES",
+    "HOROLDO JUNIOR",
+    "HELDER BONÁS",
+    "HELENICE RIBEIRO",
+    "HIAGO PINTO",
+    "HUGO HENRIQUE",
+    "HUGO MENDES",
+    "HUGO OMENA",
+    "IGOR FIGUEIREDO",
+    "ILHANCA CALAÇO",
+    "INGRYD SANTOS",
+    "IRIS NATALIA",
+    "ISABELLA MEDEIROS",
+    "ISABELLI SOUZA",
+    "ISADORA LAMBOARDI",
+    "ISRAEL FERNANDES",
+    "ISRAEL REINANDE",
+    "ITALA AMARAL",
+    "ITALO GONÇALVES",
+    "IURI FONTES",
+    "IURI PASINI",
+    "IVERTHON ROSA",
+    "IVY LIMA",
+    "IZLEY SALDANHA",
+    "JACKSON DA SILVA",
+    "JAIME ROESE",
+    "JANAINA MAGALHÃES",
+    "JANE KELY",
+    "JANSEN ALVES",
+    "JEANN MICHAEL",
+    "JESIMAR ALVES",
+    "JESSICA ROSA",
+    "JESSICA ZULIANELI",
+    "JESSICKA SUELLEN",
+    "JEYKSON KALYL",
+    "JOAO ANTONIO",
+    "JOAO AUGUSTO",
+    "JOAO FELIPE",
+    "JOAO MARQUESI",
+    "JOAO PAULO",
+    "JOAO PEDRO BATISTA",
+    "JOÃO PEDRO BRANDÃO",
+    "Joao Victor Ferreira",
+    "João Victor Rodrigues",
+    "Joao Vitor Araujo",
+    "Johnnata Santos",
+    "Joicy Candido",
+    "Jorge Mori",
+    "Jorge Tadeu",
+    "Jose Flavio",
+    "Jose Jonas",
+    "José Ribamar",
+    "Joseildo Júnior",
+    "Josivan Tavares",
+    "Joyane Ferreira",
+    "Juan Carlos ",
+    "Juan Carlos",
+    "Júlia Hellen",
+    "Juliana Alves",
+    "JULIANA HACKERBART",
+    "JULIANO DA SILVA",
+    "JULIO CESAR DA SILVA",
+    "JULIO CESAR SOARES",
+    "JUNIOR RAFAEL",
+    "JUNIOR SILVA",
+    "KAMILA AMARANTE",
+    "KAREN ROBERTA",
+    "KARINA DOBKOVSKI",
+    "KARINA YOSHIZUMI",
+    "KARLA BANDEIRA",
+    "KATIUSCIA SCHMITT",
+    "KELLY MARIS",
+    "KELLY MENDES",
+    "KLEYBSONN TEIXEIRA",
+    "LAIS MARTINS",
+    "LARISSA AVELINO",
+    "LARISSA DOS ANJOS",
+    "LAURA CORREIA",
+    "LAZARO DE SOUZA",
+    "LEANDRO FONSECA",
+    "LEANDRO GUARATO",
+    "LEANDRO LEAL",
+    "LEONARDO DA SILVA",
+    "LEONARDO GIOVANAZ",
+    "LEONARDO LEAL",
+    "LEONARDO LEAL",
+    "LEONARDO RANAUDO",
+    "LETICIA PIUNELLI",
+    "LILIAN LIMA",
+    "LIVIA ASSIS",
+    "LUANA MEDEIROS",
+    "LUCAS BENICIO",
+    "LUCAS TEIXEIRA",
+    "LUCCA PIOVANI",
+    "LUCIANA ANDRADE",
+    "LUCIANO CAMARA",
+    "LUCIANO RIBEIRO",
+    "LUCIENE BELLODI",
+    "LUIS ALVES",
+    "LUIZ SANTOS",
+    "LUIZA LUFT",
+    "MAICO DE SOUZA",
+    "MAILSON VINICIUS",
+    "MANOEL DA CRUZ",
+    "MARA LILIAN",
+    "MARCELA CANNES",
+    "MARCELA GABRIELA",
+    "MARCELA FREDERICKSON",
+    "MARCELO ALVES",
+    "MARCELO AUGUSTO",
+    "MARCELO BOETTCHER",
+    "MARCELO BRUNI",
+    "MARCELO CHAVES",
+    "MARCELO SANTIAGO",
+    "MARCELO SANTOS",
+    "MARCIA LOUREIRO",
+    "MARCIO FONTELES",
+    "MARCIO JUNIOR",
+    "MARCOS AMARAL",
+    "MARCOS WILLIAN",
+    "MARCUS SIMOES",
+    "MARIA CLARA LO BIANCO",
+    "MARIA DA CONSEIÇAO",
+    "MARIA EDUARDA SANTANA",
+    "MARIA GABRIELA",
+    "MARIANA RODRIGUES",
+    "MARIANE MENDES",
+    "MARILIA KOGA",
+    "MARINES PASINI",
+    "MATEUS NUNES",
+    "MATEUS VINICIUS",
+    "MATHEUS BORGES",
+    "MATHEUS BRAGA",
+    "MATHEUS DUARDE",
+    "MATHEUS LUCCHINE",
+    "MATHEUS NASCIMENTO",
+    "MATHEUS NOBRE",
+    "MATHEUS QUINTEROS",
+    "MATHEUS SILVA DE LIMA",
+    "MATHEUS SILVA DE SOUSA",
+    "MAURICIO PARENTE",
+    "MAYARA DE CARVALHO",
+    "MAYARA DOS SANTOS",
+    "MICHAEL FELIPE",
+    "MICHAEL CUNHA",
+    "MIGUEL SALES",
+    "MILENA PEREIRA",
+    "MILENA ANDRANDE",
+    "MILENA WANDARTI",
+    "MILENA ROCHA",
+    "MURILO ROCHA",
+    "NAKIDJA MOURAO",
+    "NATANAEL CORREA",
+    "NATANI CLEVEA",
+    "NAYLA RANGEL",
+    "NEUSA BERBERT",
+    "NEUZA SOARES",
+    "NICOLAS OLIVA",
+    "NILVA RODRIGUES",
+    "ORLANDO DOMINGOS",
+    "OSMAR COSTA",
+    "OTAVIO FERRARI",
+    "PABLO GUIMARAES",
+    "PAOLA CRISTINE",
+    "PATRICK COSTA",
+    "PATRICK JORDAN",
+    "PAUL FAILDE",
+    "PAULA MAGUALHAES",
+    "PAULA PRISCILA",
+    "PAULO ANDRADE",
+    "PAULO CARDOSO",
+    "PAULO CERATTI",
+    "PAULO HENRIQUE",
+    "PAULO RICARDO",
+    "PEDRO BASTOS",
+    "PEDRO HENRIQUE DELGADO",
+    "PEDRO HENRIQUE DO NASCIMENTO",
+    "PEDRO HENRIQUE MEDEIROS",
+    "PEDRO ZAMZOUM",
+    "PEPE MAZZEI",
+    "PIETRA MARIA",
+    "PIETRO FERRAZ",
+    "PRISCILLA MARQUES",
+    "RAFAEL DAMACENO",
+    "RAFAEL MOURA",
+    "RAFAEL NEDIR",
+    "RAFAEL NICHELE",
+    "RAFAEL NUNES",
+    "RAFAELA LIMA",
+    "RAFAELLA SOUZA",
+    "RAPHAEL HIPOLITO",
+    "RAPHAEL MARCARINI",
+    "RHAFAEL MARTINEZ",
+    "RAPHAELA RAMOS",
+    "RAQUEL ALBURQUERQUE",
+    "RAQUEL F SCARAMUZZA",
+    "RAYDSON PEREIRA",
+    "RAYSSA CLAUDIA",
+    "REBECA SALES",
+    "RIAN LUCAS",
+    "RICARDO DE SOUZA",
+    "RICHAEL SANTOS",
+    "ROBERTA DE OLIVEIRA",
+    "RODOLFO CESAR",
+    "RODRIGO OLIVEIRA",
+    "RODRIGO ALBERTO",
+    "RODRIGO ALBERTO",
+    "RODRIGO BIAZOTTO",
+    "RODRIGO MARQUES",
+    "RODRIGO MATOS",
+    "RODRIGO SOUZA",
+    "RODRIGO TANIGUTI",
+    "ROGERIO CARVALHO",
+    "ROSA BIANCA",
+    "ROSA LIMA",
+    "ROSILAINE DA SILVA",
+    "RUAN CUNHA",
+    "RUBENS CAMARA",
+    "RUBIA VALVERDE",
+    "SAIONARA GONTIJO",
+    "SAMARA ARAUJO",
+    "SAMLA DANIELE",
+    "SAMUEL AZEVEDO",
+    "SAULO OLIVEIRA",
+    "SIYMON VALAN",
+    "SEBASTIAO PEDRO",
+    "SERGIO LIMA",
+    "SERGIO SOUZA",
+    "SHEILA FERREIRA",
+    "SHI JUN CHENG",
+    "SIDNEY VILAÇA",
+    "SUZANE RIBEIRO",
+    "TAMIRES DOS SANTOS",
+    "TATIANE GOMES",
+    "TERSIO ROCHA",
+    "THAIANA SALAZAR",
+    "THAISA GUIMARAES",
+    "THALITA DIAS",
+    "THALYSON TRESMANN",
+    "THAMYRIS DA SILVA",
+    "THAYNNA SILVA",
+    "THAYSSA BRASIL",
+    "THEODORO SOUSA",
+    "THIAGO ANDRADE",
+    "THIAGO DOS REIS",
+    "THIAGO GOMES",
+    "THIAGO GONÇALVES",
+    "THIAGO ROBERTO",
+    "TIAGO ROBERTO",
+    "TUANE TAIRA",
+    "VALBER JUNIOR",
+    "VANESSA SILVA",
+    "VANESSA VIEIRA",
+    "VERIDIANA TOMBINI",
+    "VICTOR ARRUDA",
+    "VICTOR SILVA",
+    "VIKTORIA BEATRIZ",
+    "VILMA DE FATIMA",
+    "VINICIUS ANDRADE",
+    "VINICIUS DORESTE",
+    "VINICIUS OLIVEIRA",
+    "VINICIUS PRADO",
+    "VINICIUS SCHITTINI",
+    "VINICIUS SENA",
+    "VITORIA DINIZ",
+    "WANDERLEY FERREIRA",
+    "WANDERSON LURE",
+    "WANDRE SILVA",
+    "WANESSA",
+    "WASHINGTON JEFERSON",
+    "WELLINGTON SOUZA",
+    "WILLIAN DOUGLAS",
+    "YURI NUNES",
+    "YURI SANTOS"
+  ];
+
+  // show message helper
+  function showMessage(text, color = 'black') {
+    const mensagem = document.getElementById('mensagem');
+    mensagem.textContent = text;
+    mensagem.style.color = color;
+  }
+
+  // open modal and return entered password or null
+  function openAdminModal() {
+    return new Promise((resolve) => {
+      const backdrop = document.getElementById('modalBackdrop');
+      const input = document.getElementById('adminPass');
+      const ok = document.getElementById('modalOk');
+      const cancel = document.getElementById('modalCancel');
+      const err = document.getElementById('modalError');
+
+      err.textContent = '';
+      backdrop.classList.add('modal-show');
+      backdrop.setAttribute('aria-hidden', 'false');
+      input.value = '';
+      input.focus();
+
+      function cleanup() {
+        ok.removeEventListener('click', onOk);
+        cancel.removeEventListener('click', onCancel);
+        input.removeEventListener('keydown', onKeydown);
+        backdrop.classList.remove('modal-show');
+        backdrop.setAttribute('aria-hidden', 'true');
+      }
+
+      function onOk() {
+        const val = input.value;
+        cleanup();
+        resolve(val);
+      }
+      function onCancel() {
+        cleanup();
+        resolve(null);
+      }
+      function onKeydown(e) {
+        if (e.key === 'Enter') onOk();
+        if (e.key === 'Escape') onCancel();
+      }
+
+      ok.addEventListener('click', onOk);
+      cancel.addEventListener('click', onCancel);
+      input.addEventListener('keydown', onKeydown);
+    });
+  }
+
+  // Verificação principal: consentimento obrigatório, valida nome, admin modal se necessário.
+  async function verificar() {
+    const consentEl = document.getElementById('consent');
+    const consent = !!consentEl.checked;
+    const nomeRaw = document.getElementById('nome').value || '';
+    const nome = nomeRaw.trim();
+
+    // 1) Validar consentimento primeiro
+    if (!consent) {
+      showMessage('É obrigatório aceitar o uso da imagem do participante antes de prosseguir.', 'red');
+      consentEl.focus();
+      return;
+    }
+
+    // 2) validar nome preenchido
+    if (!nome) {
+      showMessage('Por favor, digite seu nome.', 'orange');
+      document.getElementById('nome').focus();
+      return;
+    }
+
+    // 3) verificar se está na lista
+    const encontrado = aprovados.some(n => n.toLowerCase() === nome.toLowerCase());
+
+    if (encontrado) {
+      showMessage('✅ Aprovado! Serão acionadas 2 impressões (uma via por vez)...', 'green');
+      await processPrintAndLog(nome, { byAdmin: false });
+      return;
+    }
+
+    // 4) não encontrado -> solicitar senha de admin via modal
+    const senha = await openAdminModal();
+    if (senha === null) {
+      showMessage('Operação cancelada.', 'orange');
+      return;
+    }
+    if (senha === ADMIN_PASSWORD) {
+      showMessage('✅ Senha correta. Impressão liberada pelo admin.', 'green');
+      await processPrintAndLog(nome, { byAdmin: true });
+    } else {
+      showMessage('❌ Senha incorreta. Impressão não liberada.', 'red');
+    }
+  }
+
+  // Orquestrador: baixa o TXT com log e chama a impressão (mantemos a impressão intacta)
+  async function processPrintAndLog(nome, { byAdmin = false } = {}) {
+    const consent = document.getElementById('consent').checked;
+    const lgpd = document.getElementById('lgpd').checked;
+
+    // 1) baixar log TXT
+    downloadLogTxt(nome, { consent, lgpd, byAdmin });
+
+    // 2) chamar função de impressão existente (não alteramos ela)
+    await imprimirDuasVias(nome.toUpperCase());
+
+    // 3) após impressão, resetar formulário
+    resetForm();
+  }
+
+  // Baixa um arquivo TXT com informações (nome + data/hora + flags)
+  function downloadLogTxt(nome, { consent, lgpd, byAdmin }) {
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const YYYY = now.getFullYear();
+    const MM = pad(now.getMonth() + 1);
+    const DD = pad(now.getDate());
+    const hh = pad(now.getHours());
+    const mm = pad(now.getMinutes());
+    const ss = pad(now.getSeconds());
+
+    const timestamp = `${YYYY}${MM}${DD}_${hh}${mm}${ss}`;
+    const safeName = nome.replace(/\s+/g, '_').replace(/[^\w\-]/g, '');
+    const filename = `${safeName}_${timestamp}.txt`;
+
+    const lines = [
+      `Nome: ${nome}`,
+      `Data/Hora: ${YYYY}-${MM}-${DD} ${hh}:${mm}:${ss}`,
+      `Liberado_por_admin: ${byAdmin ? 'SIM' : 'NAO'}`,
+      `Autorizacao_uso_imagem: ${consent ? 'SIM' : 'NAO'}`,
+      `Empresa_segue_LGPD: ${lgpd ? 'SIM' : 'NAO'}`,
+      '',
+      'Registro de autorização/impressão gerado automaticamente.'
+    ];
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  // Reseta o formulário e limpa campos (após impressão)
+  function resetForm() {
+    const nomeEl = document.getElementById('nome');
+    const consentEl = document.getElementById('consent');
+    const mensagem = document.getElementById('mensagem');
+
+    if (nomeEl) {
+      nomeEl.value = '';
+      nomeEl.blur();
+    }
+    if (consentEl) consentEl.checked = false;
+    if (mensagem) {
+      mensagem.textContent = '';
+      mensagem.style.color = '';
+    }
+    // LGPD checkbox remains checked & disabled
+    // Set focus to consent to reinforce it's required
+    document.getElementById('consent').focus();
+  }
+
+  /* ========== Impressão (MANter INALTERADO - esta função é do seu código original) ========== */
+
+  // Imprime duas vezes: monta a etiqueta, ajusta tamanho do texto proporcionalmente até caber, e chama print.
+  async function imprimirDuasVias(nomeUpper) {
+    const cracha = document.getElementById('cracha');
+
+    function montarEtiqueta(text) {
+      cracha.innerHTML = `
+        <div class="etiqueta" role="region" aria-label="Etiqueta">
+          <span class="nome">${escapeHtml(text)}</span>
+        </div>
+      `;
+      // torna visível para medição (ficará visível na tela por um curto período)
+      cracha.style.display = 'flex';
+      return cracha.querySelector('.etiqueta');
+    }
+
+    // Ajusta a font-size proporcionalmente até o texto caber na largura disponível da etiqueta.
+    // Usa busca binária entre minPx e maxPx medindo scrollWidth contra clientWidth.
+    function ajustarFonteProporcional(etiquetaEl) {
+      const nomeEl = etiquetaEl.querySelector('.nome');
+      if (!nomeEl) return;
+
+      // garante medição sem quebras
+      nomeEl.style.whiteSpace = 'nowrap';
+
+      // largura disponível na etiqueta (em px)
+      const containerWidth = Math.floor(etiquetaEl.clientWidth * 0.96); // pequena margem de segurança 4%
+
+      // limites razoáveis para font-size em px
+      let minPx = 8;
+      let maxPx = 300; // começa grande
+      let best = minPx;
+
+      // Fazer algumas iterações com busca binária
+      while (minPx <= maxPx) {
+        const mid = Math.floor((minPx + maxPx) / 2);
+        nomeEl.style.fontSize = mid + 'px';
+        // Forçar reflow
+        const w = nomeEl.scrollWidth;
+
+        if (w <= containerWidth) {
+          best = mid;
+          minPx = mid + 1;
+        } else {
+          maxPx = mid - 1;
+        }
+      }
+
+      // Aplica o melhor encontrado
+      nomeEl.style.fontSize = best + 'px';
+
+      // Garantia: se ficou menor que um mínimo legível, força um mínimo (opcional)
+      if (best < 10) nomeEl.style.fontSize = '10px';
+    }
+
+    function printOnceWithAfterprintFallback() {
+      return new Promise((resolve) => {
+        let resolved = false;
+        function cleanResolve() {
+          if (resolved) return;
+          resolved = true;
+          window.removeEventListener('afterprint', onAfter);
+          clearTimeout(fallback);
+          resolve();
+        }
+        function onAfter() { cleanResolve(); }
+        const fallback = setTimeout(() => cleanResolve(), 8000);
+        window.addEventListener('afterprint', onAfter);
+        // garantia de pintura antes de abrir diálogo
+        setTimeout(() => window.print(), 160);
+      });
+    }
+
+    // 1ª via
+    const etiqueta1 = montarEtiqueta(nomeUpper);
+    await waitNextFrame();
+    ajustarFonteProporcional(etiqueta1);
+    await waitNextFrame();
+    await printOnceWithAfterprintFallback();
+
+    // pausa curta entre impressões
+    await delay(350);
+
+    // 2ª via (re-montar e ajustar novamente)
+    const etiqueta2 = montarEtiqueta(nomeUpper);
+    await waitNextFrame();
+    ajustarFonteProporcional(etiqueta2);
+    await waitNextFrame();
+    await printOnceWithAfterprintFallback();
+
+    // limpeza
+    cracha.style.display = 'none';
+    cracha.innerHTML = '';
+  }
+
+  // util helpers (mantidos)
+  function waitNextFrame() {
+    return new Promise(res => requestAnimationFrame(() => setTimeout(res, 40)));
+  }
+  function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+  function escapeHtml(str) {
+    return String(str).replace(/&/g, '&amp;')
+                      .replace(/</g, '&lt;')
+                      .replace(/>/g, '&gt;')
+                      .replace(/"/g, '&quot;')
+                      .replace(/'/g, '&#039;');
+  }
+
+  // ensure modal elements work if user presses Enter/Escape outside flow
+  document.addEventListener('keydown', (e) => {
+    const backdrop = document.getElementById('modalBackdrop');
+    if (!backdrop.classList.contains('modal-show')) return;
+    if (e.key === 'Escape') {
+      const cancelBtn = document.getElementById('modalCancel');
+      if (cancelBtn) cancelBtn.click();
+    }
+  });
+</script>
+</body>
+</html>
